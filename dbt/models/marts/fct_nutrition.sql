@@ -1,4 +1,4 @@
-SELECT
+select
     respondent_id,
     data_availability,
     tkcal_avg as kcal,
@@ -18,16 +18,16 @@ SELECT
     tvitamine_avg as vitamin_e,
     tretinol_avg as retinol,
     tvitamina_avg as vitamin_a,
-    tvitaminB1_avg as vitamin_b1,
-    tvitaminB2_avg as vitamin_b2,
-    tvitaminB3_avg as vitamin_b3,
-    tvitaminB6_avg as vitamin_b6,
+    tvitaminb1_avg as vitamin_b1,
+    tvitaminb2_avg as vitamin_b2,
+    tvitaminb3_avg as vitamin_b3,
+    tvitaminb6_avg as vitamin_b6,
     tfolate_dfe_avg as folate_dfe,
     tcholine_avg as choline,
-    tvitaminB12_avg as vitamin_b12,
-    tvitaminC_avg as vitamin_c,
-    tvitaminD_avg as vitamin_d,
-    tvitaminK_avg as vitamin_k,
+    tvitaminb12_avg as vitamin_b12,
+    tvitaminc_avg as vitamin_c,
+    tvitamind_avg as vitamin_d,
+    tvitamink_avg as vitamin_k,
     tcalcium_avg as calcium,
     tphosphorus_avg as phosphorus,
     tmagnesium_avg as magnesium,
@@ -47,4 +47,4 @@ SELECT
     tlutein_zeaxanthin_avg as lutein_zeaxanthin,
     talcohol_avg as alcohol,
     twater_avg as water
-FROM {{ ref('int_nutrition_combined') }}
+from {{ ref('int_nutrition_combined') }}

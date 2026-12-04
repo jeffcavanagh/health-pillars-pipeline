@@ -68,8 +68,8 @@ day1 as (
 
         f.has_reliable_data
 
-    from food_day1 f
-    left join supplements_day1 s
+    from food_day1 as f
+    left join supplements_day1 as s
         on f.respondent_id = s.respondent_id
 ),
 
@@ -126,8 +126,8 @@ day2 as (
 
         f.has_reliable_data
 
-    from food_day2 f
-    left join supplements_day2 s
+    from food_day2 as f
+    left join supplements_day2 as s
         on f.respondent_id = s.respondent_id
 ),
 
@@ -156,24 +156,24 @@ averaged as (
         {{ avg_or_null('d1.omega3_epa', 'd2.omega3_epa') }} as tomega3epa_avg,
         {{ avg_or_null('d1.omega3_dha', 'd2.omega3_dha') }} as tomega3dha_avg,
         {{ avg_or_null('d1.cholesterol', 'd2.cholesterol') }} as tchol_avg,
-        {{ avg_or_null('d1.vitamin_e', 'd2.vitamin_e') }} as tvitaminE_avg,
+        {{ avg_or_null('d1.vitamin_e', 'd2.vitamin_e') }} as tvitamine_avg,
         {{ avg_or_null('d1.retinol', 'd2.retinol') }} as tretinol_avg,
-        {{ avg_or_null('d1.vitamin_a', 'd2.vitamin_a') }} as tvitaminA_avg,
+        {{ avg_or_null('d1.vitamin_a', 'd2.vitamin_a') }} as tvitamina_avg,
         {{ avg_or_null('d1.alpha_carotene', 'd2.alpha_carotene') }} as talpha_carotene_avg,
         {{ avg_or_null('d1.beta_carotene', 'd2.beta_carotene') }} as tbeta_carotene_avg,
         {{ avg_or_null('d1.beta_cryptoxanthin', 'd2.beta_cryptoxanthin') }} as tbeta_cryptoxanthin_avg,
         {{ avg_or_null('d1.lycopene', 'd2.lycopene') }} as tlycopene_avg,
         {{ avg_or_null('d1.lutein_zeaxanthin', 'd2.lutein_zeaxanthin') }} as tlutein_zeaxanthin_avg,
-        {{ avg_or_null('d1.vitamin_b1', 'd2.vitamin_b1') }} as tvitaminB1_avg,
-        {{ avg_or_null('d1.vitamin_b2', 'd2.vitamin_b2') }} as tvitaminB2_avg,
-        {{ avg_or_null('d1.vitamin_b3', 'd2.vitamin_b3') }} as tvitaminB3_avg,
-        {{ avg_or_null('d1.vitamin_b6', 'd2.vitamin_b6') }} as tvitaminB6_avg,
+        {{ avg_or_null('d1.vitamin_b1', 'd2.vitamin_b1') }} as tvitaminb1_avg,
+        {{ avg_or_null('d1.vitamin_b2', 'd2.vitamin_b2') }} as tvitaminb2_avg,
+        {{ avg_or_null('d1.vitamin_b3', 'd2.vitamin_b3') }} as tvitaminb3_avg,
+        {{ avg_or_null('d1.vitamin_b6', 'd2.vitamin_b6') }} as tvitaminb6_avg,
         {{ avg_or_null('d1.folate_dfe', 'd2.folate_dfe') }} as tfolate_dfe_avg,
         {{ avg_or_null('d1.choline', 'd2.choline') }} as tcholine_avg,
-        {{ avg_or_null('d1.vitamin_b12', 'd2.vitamin_b12') }} as tvitaminB12_avg,
-        {{ avg_or_null('d1.vitamin_c', 'd2.vitamin_c') }} as tvitaminC_avg,
-        {{ avg_or_null('d1.vitamin_d', 'd2.vitamin_d') }} as tvitaminD_avg,
-        {{ avg_or_null('d1.vitamin_k', 'd2.vitamin_k') }} as tvitaminK_avg,
+        {{ avg_or_null('d1.vitamin_b12', 'd2.vitamin_b12') }} as tvitaminb12_avg,
+        {{ avg_or_null('d1.vitamin_c', 'd2.vitamin_c') }} as tvitaminc_avg,
+        {{ avg_or_null('d1.vitamin_d', 'd2.vitamin_d') }} as tvitamind_avg,
+        {{ avg_or_null('d1.vitamin_k', 'd2.vitamin_k') }} as tvitamink_avg,
         {{ avg_or_null('d1.calcium', 'd2.calcium') }} as tcalcium_avg,
         {{ avg_or_null('d1.phosphorus', 'd2.phosphorus') }} as tphosphorus_avg,
         {{ avg_or_null('d1.magnesium', 'd2.magnesium') }} as tmagnesium_avg,
@@ -189,8 +189,8 @@ averaged as (
         {{ avg_or_null('d1.alcohol', 'd2.alcohol') }} as talcohol_avg,
         {{ avg_or_null('d1.water', 'd2.water') }} as twater_avg
 
-    from day1 d1
-    left join day2 d2
+    from day1 as d1
+    left join day2 as d2
         on d1.respondent_id = d2.respondent_id
 )
 

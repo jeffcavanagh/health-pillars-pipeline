@@ -1,4 +1,4 @@
-SELECT 
+select
     respondent_id,
     survey_year,
     sex,
@@ -23,4 +23,4 @@ SELECT
     is_income_ratio_topcoded,
     family_size,
     is_family_size_topcoded
-FROM {{ ref('stg_demographics') }}
+from {{ ref('stg_demographics') }}
