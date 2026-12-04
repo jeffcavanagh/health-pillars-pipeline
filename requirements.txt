@@ -1,0 +1,16 @@
+# dbt
+dbt-core~=1.12.0
+dbt-snowflake~=1.12.0
+
+# ingestion scripts
+snowflake-connector-python[pandas]~=4.7.2
+pandas~=2.3.3
+pyarrow~=23.0.1
+python-dotenv~=1.2.2
+requests~=2.34.2
+
+# testing and linting
+pytest~=9.2.0
+ruff~=0.17.6
+sqlfluff~=4.6.0
+sqlfluff-templater-dbt~=4.6.0
