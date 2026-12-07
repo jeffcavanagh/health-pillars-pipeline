@@ -42,10 +42,9 @@ jobs:
 
       - name: TEMP diagnose credentials
         run: |
-          echo "key lines: $(wc -l < /tmp/ci_key.p8)"
-          openssl pkey -in /tmp/ci_key.p8 -pubout -outform DER | openssl dgst -sha256 -binary | openssl enc -base64
-          echo "user length: ${#SNOWFLAKE_USER}"
-          echo "account length: ${#SNOWFLAKE_ACCOUNT}"
+          echo -n "$SNOWFLAKE_ACCOUNT" | sha256sum
+          echo -n "$SNOWFLAKE_USER" | sha256sum
+          pip list 2>/dev/null | grep -Ei "^(dbt|snowflake|cryptography|pyjwt)"
 
       - name: Lint Python
         run: |
