@@ -40,6 +40,13 @@ jobs:
           printf '%s\n' "$CI_KEY" > /tmp/ci_key.p8
           chmod 600 /tmp/ci_key.p8
 
+      - name: TEMP diagnose credentials
+        run: |
+          echo "key lines: $(wc -l < /tmp/ci_key.p8)"
+          openssl pkey -in /tmp/ci_key.p8 -pubout -outform DER | openssl dgst -sha256 -binary | openssl enc -base64
+          echo "user length: ${#SNOWFLAKE_USER}"
+          echo "account length: ${#SNOWFLAKE_ACCOUNT}"
+
       - name: Lint Python
         run: |
           ruff check scripts tests
