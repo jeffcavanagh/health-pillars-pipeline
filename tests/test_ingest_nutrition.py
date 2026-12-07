@@ -2,11 +2,10 @@ import os
 from unittest.mock import MagicMock, call, patch
 from urllib.parse import urlparse
 
+import ingest_nutrition
 import pandas as pd
 import pytest
 import requests
-
-import ingest_nutrition
 from ingest_nutrition import NUTRITION_FILES
 
 
@@ -59,7 +58,9 @@ def mock_get():
 def test_download_file_saves_bytes_and_returns_path(mock_get):
     assert not os.path.exists("data/raw")  # download_file must create the folder itself
 
-    path = ingest_nutrition.download_file("DR1TOT_G", "https://example.com/DR1TOT_G.XPT")
+    path = ingest_nutrition.download_file(
+        "DR1TOT_G", "https://example.com/DR1TOT_G.XPT"
+    )
 
     mock_get.assert_called_once_with("https://example.com/DR1TOT_G.XPT")
     assert path == "data/raw/DR1TOT_G.xpt"
@@ -70,13 +71,17 @@ def test_download_file_saves_bytes_and_returns_path(mock_get):
 def test_download_file_works_when_directory_already_exists(mock_get):
     os.makedirs("data/raw")
 
-    path = ingest_nutrition.download_file("DR1TOT_G", "https://example.com/DR1TOT_G.XPT")
+    path = ingest_nutrition.download_file(
+        "DR1TOT_G", "https://example.com/DR1TOT_G.XPT"
+    )
 
     assert os.path.exists(path)
 
 
 def test_download_file_raises_on_http_error_and_writes_nothing(mock_get):
-    mock_get.return_value.raise_for_status.side_effect = requests.HTTPError("404 Not Found")
+    mock_get.return_value.raise_for_status.side_effect = requests.HTTPError(
+        "404 Not Found"
+    )
 
     with pytest.raises(requests.HTTPError):
         ingest_nutrition.download_file("DR1TOT_G", "https://example.com/missing.XPT")
@@ -86,7 +91,9 @@ def test_download_file_raises_on_http_error_and_writes_nothing(mock_get):
 
 @pytest.fixture
 def mock_download():
-    with patch("ingest_nutrition.download_file", return_value="data/raw/DR1TOT_G.xpt") as mock:
+    with patch(
+        "ingest_nutrition.download_file", return_value="data/raw/DR1TOT_G.xpt"
+    ) as mock:
         yield mock
 
 
@@ -118,8 +125,12 @@ def test_ingest_file_downloads_cleans_loads_and_reports(
 
     ingest_nutrition.ingest_file("DR1TOT_G", "https://example.com/DR1TOT_G.XPT", conn)
 
-    mock_download.assert_called_once_with("DR1TOT_G", "https://example.com/DR1TOT_G.XPT")
-    mock_read_sas.assert_called_once_with("data/raw/DR1TOT_G.xpt", format="xport", encoding="utf-8")
+    mock_download.assert_called_once_with(
+        "DR1TOT_G", "https://example.com/DR1TOT_G.XPT"
+    )
+    mock_read_sas.assert_called_once_with(
+        "data/raw/DR1TOT_G.xpt", format="xport", encoding="utf-8"
+    )
 
     args, kwargs = mock_write.call_args
     assert args[0] is conn

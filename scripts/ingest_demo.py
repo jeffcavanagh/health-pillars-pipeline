@@ -2,10 +2,9 @@ import os
 
 import pandas as pd
 import snowflake.connector
-from snowflake.connector.pandas_tools import write_pandas
-from dotenv import load_dotenv
-
 from data_cleaning import zero_out_near_zero
+from dotenv import load_dotenv
+from snowflake.connector.pandas_tools import write_pandas
 
 load_dotenv()
 
@@ -32,7 +31,9 @@ def main():
     )
 
     try:
-        success, nchunks, nrows, _ = write_pandas(conn, df, "DEMO_G", auto_create_table=True, overwrite=True)
+        success, _nchunks, nrows, _ = write_pandas(
+            conn, df, "DEMO_G", auto_create_table=True, overwrite=True
+        )
         print(success, nrows)
     finally:
         conn.close()
