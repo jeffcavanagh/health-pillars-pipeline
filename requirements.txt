@@ -11,6 +11,7 @@ requests~=2.34.2
 
 # testing and linting
 pytest~=9.2.0
+pytest-cov~=7.1.0
 ruff~=0.17.6
 sqlfluff~=4.6.0
 sqlfluff-templater-dbt~=4.6.0

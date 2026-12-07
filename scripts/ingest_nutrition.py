@@ -5,6 +5,8 @@ import snowflake.connector
 from snowflake.connector.pandas_tools import write_pandas
 from dotenv import load_dotenv
 
+from data_cleaning import zero_out_near_zero
+
 load_dotenv()
 
 RAW_DATA_DIR = "data/raw"
@@ -37,8 +39,7 @@ def ingest_file(file_name: str, url: str, conn) -> None:
     df = pd.read_sas(local_path, format = "xport", encoding = "utf-8")
     print(f"{file_name}: {df.shape[0]} rows, {df.shape[1]} columns")
 
-    num_cols = df.select_dtypes("number").columns
-    df[num_cols] = df[num_cols].mask(df[num_cols].abs() < 1e-30, 0)
+    df = zero_out_near_zero(df)
 
     success, nchunks, nrows, _ = write_pandas(
         conn, df, file_name, auto_create_table = True, overwrite = True
@@ -56,10 +57,11 @@ def main():
         schema="RAW",
     )
 
-    for file_name, url in NUTRITION_FILES:
-        ingest_file(file_name, url, conn)
-
-    conn.close()
+    try:
+        for file_name, url in NUTRITION_FILES:
+            ingest_file(file_name, url, conn)
+    finally:
+        conn.close()
 
 if __name__ == "__main__":
     main()
