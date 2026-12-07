@@ -1,9 +1,8 @@
 from unittest.mock import patch
 
+import ingest_demo
 import pandas as pd
 import pytest
-
-import ingest_demo
 
 
 @pytest.fixture
@@ -28,7 +27,9 @@ def test_demo_main_reads_cleans_loads_and_closes(
 
     ingest_demo.main()
 
-    mock_read_sas.assert_called_once_with("data/raw/DEMO_G.xpt", format="xport", encoding="utf-8")
+    mock_read_sas.assert_called_once_with(
+        "data/raw/DEMO_G.xpt", format="xport", encoding="utf-8"
+    )
     mock_connect.assert_called_once_with(**expected_connect_kwargs)
     args, kwargs = mock_write.call_args
     assert args[0] is mock_conn
@@ -42,7 +43,9 @@ def test_demo_main_reads_cleans_loads_and_closes(
     assert "True 2" in out
 
 
-def test_demo_main_closes_connection_when_load_fails(mock_read_sas, mock_connect, mock_write):
+def test_demo_main_closes_connection_when_load_fails(
+    mock_read_sas, mock_connect, mock_write
+):
     mock_read_sas.return_value = pd.DataFrame({"a": [1.0]})
     mock_write.side_effect = RuntimeError("boom")
 
