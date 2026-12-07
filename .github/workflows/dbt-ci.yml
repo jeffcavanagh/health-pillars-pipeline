@@ -1,0 +1,67 @@
+name: dbt CI
+
+on:
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dbt-ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout: 20
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_CI_USER }}
+      SNOWFLAKE_PRIVATE_KEY_PATH: /tmp/ci_key.p8
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      DBT_PROFILES_DIR: ${{ github.workspace }}/dbt/ci_profiles
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Write Snowflake key
+        env:
+          CI_KEY: ${{ secrets.SNOWFLAKE_CI_PRIVATE_KEY }}
+        run: |
+          printf '%s\n' "$CI_KEY" > /tmp/ci_key.p8
+          chmod 600 /tmp/ci_key.p8
+
+      - name: Lint Python
+        run: |
+          ruff check scripts tests
+          ruff format --check scripts tests
+
+      - name: Unit tests
+        run: pytest -m "not network"
+
+      - name: Install dbt packages
+        run: dbt deps --project-dir dbt
+
+      - name: Lint SQL
+        run: sqlfluff lint dbt/models
+
+      - name: Check Snowflake connection
+        run: dbt debug --project-dir dbt
+
+      - name: dbt build
+        run: dbt build --project-dir dbt --exclude package:dbt_project_evaluator
+
+      - name: Drop CI schemas
+        if: always()
+        run: >
+          dbt run-operation drop_ci_schemas --project-dir dbt
+          --args '{prefix: "CI_PR_${{ github.event.pull_request.number }}"}'
