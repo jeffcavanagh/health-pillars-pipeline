@@ -37,6 +37,8 @@ In `dev`, dbt writes to personal schemas instead (`DBT_JEFF_STAGING`, `DBT_JEFF_
 | Intermediate | `int_nutrition_combined` combines food and supplement intake for each recall day and averages nutrients across the two days. |
 | Marts | `dim_respondent` is the respondent dimension, with age groups and decoded demographics. `fct_nutrition` holds one row per respondent with average daily nutrient intake, a data availability flag, and a derived omega-6 to omega-3 ratio. |
 | Testing | Generic tests (`unique`, `not_null`, `accepted_values`, `relationships`) on sources and models, plus a custom generic test, `value_between`, for range checks. Source freshness is checked, and the `dbt_project_evaluator` package is installed to audit project structure and documentation. |
+| Python tests | A pytest suite for the ingestion scripts, with Snowflake and network calls mocked so it runs offline. Statement coverage is reported on every pull request, and the code is linted and formatted with `ruff`. |
+| CI | A GitHub Actions workflow on pull requests: lint (`ruff`, `sqlfluff`), unit tests, and a full `dbt build` into per-PR Snowflake schemas that are dropped afterward, with a results comment posted on the PR. `main` requires the check to pass before merging. |
 | Reusable code | Macros `sum_or_null` and `avg_or_null` handle the NULL-aware arithmetic that survey data needs. `generate_schema_name` overrides dbt's default schema naming so dev and prod build into different schemas. |
 | Environments | `dev` and `prod` targets. Dev builds into personal `DBT_JEFF_*` schemas, prod builds into `STAGING`, `INTERMEDIATE`, and `MARTS`. |
 | Design decisions | Architecture Decision Records for the modeling choices, in [dbt/docs/decisions/](dbt/docs/decisions). |
@@ -52,7 +54,8 @@ In `dev`, dbt writes to personal schemas instead (`DBT_JEFF_STAGING`, `DBT_JEFF_
 | Dimensional modeling | Staging-to-mart layering, a dimension keyed on the NHANES respondent ID, and a fact table at a documented grain ([dim_respondent.sql](dbt/models/marts/dim_respondent.sql), [fct_nutrition.sql](dbt/models/marts/fct_nutrition.sql)) |
 | Data quality | Tests at both the source and model layers, plus range validation for nutrient values |
 | Design documentation | ADRs that record modeling choices and their tradeoffs ([dbt/docs/decisions/](dbt/docs/decisions)) |
-| Python | Download, parse and load scripts with environment-based configuration |
+| Python | Download, parse and load scripts with environment-based configuration, covered by pytest unit tests and linted with `ruff` ([scripts/](scripts), [tests/](tests)) |
+| CI | GitHub Actions workflow with lint, unit tests, and a full `dbt build` per pull request, isolated Snowflake schemas with automatic cleanup, a required status check, and PR result comments ([dbt-ci.yml](.github/workflows/dbt-ci.yml)) |
 | Git | Small, descriptive commits that follow the build order of the project |
 
 **Roadmap**
@@ -63,7 +66,8 @@ In `dev`, dbt writes to personal schemas instead (`DBT_JEFF_STAGING`, `DBT_JEFF_
 - [x] Environments (dev and prod)
 - [x] Documentation (dbt docs overview and column descriptions)
 - [x] Architecture Decision Records
-- [ ] CI with GitHub Actions (`dbt build` on pull requests)
+- [x] CI with GitHub Actions (lint, unit tests, and `dbt build` on pull requests)
+- [ ] CD with GitHub Actions (production build and docs deploy on merge to `main`)
 - [ ] Orchestration with Airflow
 - [ ] Health outcome data (body measures, blood pressure, labs, depression screener, mortality linkage)
 - [ ] Physical activity and sleep data
@@ -115,7 +119,7 @@ git clone https://github.com/jeffcavanagh/health-pillars-pipeline.git
 cd health-pillars-pipeline
 python -m venv .venv
 source .venv/bin/activate
-pip install dbt-core dbt-snowflake pandas requests python-dotenv "snowflake-connector-python[pandas]"
+pip install -r requirements.txt
 ```
 
 **2. Set up Snowflake** (as `ACCOUNTADMIN` or equivalent). The names below match what the code expects.
@@ -272,20 +276,49 @@ dbt docs serve
 
 The overview page ([overview.md](dbt/models/overview.md)) is the landing page. The docs are not published anywhere, and the ADRs are not rendered by dbt docs.
 
+### Testing and CI
+
+To run the same checks as CI, use these commands from the project root with the virtual environment active:
+
+```bash
+ruff check scripts tests
+ruff format --check scripts tests
+pytest -m "not network" --cov=scripts --cov-report=term-missing
+sqlfluff lint dbt/models
+```
+
+The `network` tests make live requests to confirm the CDC download links still work, so they are skipped by default. Run `pytest -m network` to check the links.
+
+On every pull request to `main`, `.github/workflows/dbt-ci.yml` runs these steps, and a failure at any step stops the run:
+
+1. Lint and format-check the Python with `ruff`.
+2. Run the pytest suite with coverage.
+3. Install the dbt packages and lint the SQL models with `sqlfluff`.
+4. Run `dbt build` for every model, seed, and test, into schemas that belong to that pull request (`CI_PR_<number>`, `CI_PR_<number>_STAGING`, and so on).
+5. Drop those schemas, even when the build fails.
+6. Post a comment on the pull request with the pytest coverage, the number of models built, and the tests passed, failed, or skipped.
+
+CI connects to Snowflake as its own user and role (`DBT_CI_USER` and `DBT_CI_ROLE`) with key-pair authentication. The credentials are GitHub Actions secrets, and the CI dbt profile ([profiles.yml](dbt/ci_profiles/profiles.yml)) reads them from environment variables, so nothing sensitive is in the repo. Branch protection requires the `ci` check to pass before anything merges into `main`.
+
+Current limits: CI does not run the `dbt_project_evaluator` checks, and deployment to prod is not automated yet (see the roadmap).
+
 ### Project layout
 
 ```
-scripts/                  Python ingestion (NHANES → Snowflake RAW)
+scripts/                  Python ingestion (NHANES → Snowflake RAW) and CI helpers
+tests/                    pytest unit tests for scripts/ (no network or Snowflake needed)
 dbt/
   models/overview.md      Docs landing page
   models/staging/         Sources and stg_ models (views)
   models/intermediate/    int_nutrition_combined (view)
   models/marts/           dim_respondent, fct_nutrition (tables)
-  macros/                 sum_or_null, avg_or_null, value_between (test), generate_schema_name
+  macros/                 sum_or_null, avg_or_null, value_between (test), generate_schema_name, drop_ci_schemas
+  ci_profiles/            dbt profile used by CI (no credentials, reads environment variables)
   docs/decisions/         Architecture Decision Records (ADRs)
   dependencies.yml        Packages (dbt_project_evaluator)
 airflow/                  Placeholder for orchestration (planned)
-.github/workflows/        Placeholder for CI (planned)
+.github/workflows/        dbt-ci.yml: lint, test, and build on pull requests
+requirements.txt          Version ranges for dbt, ingestion, testing, and linting
 ```
 
 ### Data source
