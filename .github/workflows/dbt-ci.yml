@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
 
 concurrency:
   group: dbt-ci-${{ github.event.pull_request.number }}
@@ -21,6 +22,7 @@ jobs:
       SNOWFLAKE_PRIVATE_KEY_PATH: /tmp/ci_key.p8
       PR_NUMBER: ${{ github.event.pull_request.number }}
       DBT_PROFILES_DIR: ${{ github.workspace }}/dbt/ci_profiles
+      PR_COMMENT_FILE: /tmp/pr_comment.md
 
     steps:
       - uses: actions/checkout@v7
@@ -51,8 +53,11 @@ jobs:
       - name: Coverage summary
         if: always() && hashFiles('.coverage') != ''
         run: |
-          echo "### Python test coverage" >> "$GITHUB_STEP_SUMMARY"
-          coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### Python test coverage"
+            echo
+            coverage report --format=markdown
+          } | tee -a "$PR_COMMENT_FILE" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install dbt packages
         run: dbt deps --project-dir dbt
@@ -69,10 +74,29 @@ jobs:
 
       - name: dbt summary
         if: always() && steps.dbt_build.outcome != 'skipped'
-        run: python scripts/dbt_summary.py >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          { echo; python scripts/dbt_summary.py; } | tee -a "$PR_COMMENT_FILE" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Drop CI schemas
         if: always()
         run: >
           dbt run-operation drop_ci_schemas --project-dir dbt
           --args '{prefix: "CI_PR_${{ github.event.pull_request.number }}"}'
+
+      - name: Post PR comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          JOB_STATUS: ${{ job.status }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "## dbt CI results"
+            echo
+            echo "Status: **${JOB_STATUS}** for commit \`${HEAD_SHA:0:7}\` ([run details](${RUN_URL}))"
+            echo
+            cat "$PR_COMMENT_FILE" 2>/dev/null || true
+          } > /tmp/final_comment.md
+          gh pr comment "$PR_NUMBER" --body-file /tmp/final_comment.md --edit-last --create-if-none
