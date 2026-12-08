@@ -64,7 +64,12 @@ jobs:
         run: dbt debug --project-dir dbt
 
       - name: dbt build
+        id: dbt_build
         run: dbt build --project-dir dbt --exclude package:dbt_project_evaluator
+
+      - name: dbt summary
+        if: always() && steps.dbt_build.outcome != 'skipped'
+        run: python scripts/dbt_summary.py >> "$GITHUB_STEP_SUMMARY"
 
       - name: Drop CI schemas
         if: always()
