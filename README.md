@@ -1,4 +1,5 @@
 # health-pillars-pipeline
+[![dbt CI](https://github.com/jeffcavanagh/health-pillars-pipeline/actions/workflows/dbt-ci.yml/badge.svg?event=pull_request)](https://github.com/jeffcavanagh/health-pillars-pipeline/actions/workflows/dbt-ci.yml)
 
 An ELT pipeline that turns public CDC NHANES health survey data into a tested, documented dimensional model in Snowflake, built with Python and dbt.
 
