@@ -1,7 +1,10 @@
 # health-pillars-pipeline
 [![dbt CI](https://github.com/jeffcavanagh/health-pillars-pipeline/actions/workflows/dbt-ci.yml/badge.svg?event=pull_request)](https://github.com/jeffcavanagh/health-pillars-pipeline/actions/workflows/dbt-ci.yml)
+[![dbt CD](https://github.com/jeffcavanagh/health-pillars-pipeline/actions/workflows/dbt-cd.yml/badge.svg?branch=main)](https://github.com/jeffcavanagh/health-pillars-pipeline/actions/workflows/dbt-cd.yml)
 
 An ELT pipeline that turns public CDC NHANES health survey data into a tested, documented dimensional model in Snowflake, built with Python and dbt.
+
+**Live docs:** https://jeffcavanagh.github.io/health-pillars-pipeline/
 
 ## 1. Overview
 
@@ -36,11 +39,12 @@ In `dev`, dbt writes to personal schemas instead (`DBT_JEFF_STAGING`, `DBT_JEFF_
 | Staging | One view per source table (`stg_demographics`, `stg_food_day1`, `stg_food_day2`, `stg_supplements_day1`, `stg_supplements_day2`) that casts, renames, and decodes coded survey values. |
 | Intermediate | `int_nutrition_combined` combines food and supplement intake for each recall day and averages nutrients across the two days. |
 | Marts | `dim_respondent` is the respondent dimension, with age groups and decoded demographics. `fct_nutrition` holds one row per respondent with average daily nutrient intake, a data availability flag, and a derived omega-6 to omega-3 ratio. |
-| Testing | Generic tests (`unique`, `not_null`, `accepted_values`, `relationships`) on sources and models, plus a custom generic test, `value_between`, for range checks. Source freshness is checked, and the `dbt_project_evaluator` package is installed to audit project structure and documentation. |
+| Testing | Generic tests (`unique`, `not_null`, `accepted_values`, `relationships`) on sources and models, plus a custom generic test, `value_between`, for range checks. The `dbt_project_evaluator` package is installed to audit project structure and documentation (it runs in dev only). |
 | Python tests | A pytest suite for the ingestion scripts, with Snowflake and network calls mocked so it runs offline. Statement coverage is reported on every pull request, and the code is linted and formatted with `ruff`. |
-| CI | A GitHub Actions workflow on pull requests: lint (`ruff`, `sqlfluff`), unit tests, and a full `dbt build` into per-PR Snowflake schemas that are dropped afterward, with a results comment posted on the PR. `main` requires the check to pass before merging. |
+| CI | GitHub Actions on pull requests: lint, unit tests, and a full `dbt build` in isolated per-PR schemas. `main` requires it to pass. See [Testing, CI, and CD](#testing-ci-and-cd). |
+| CD | On merge to `main`, a gated GitHub Actions deploy builds prod as a dedicated role and publishes the docs. See [Testing, CI, and CD](#testing-ci-and-cd). |
 | Reusable code | Macros `sum_or_null` and `avg_or_null` handle the NULL-aware arithmetic that survey data needs. `generate_schema_name` overrides dbt's default schema naming so dev and prod build into different schemas. |
-| Environments | `dev` and `prod` targets. Dev builds into personal `DBT_JEFF_*` schemas, prod builds into `STAGING`, `INTERMEDIATE`, and `MARTS`. |
+| Environments | `dev`, `ci`, and `prod` targets, each with its own Snowflake role. See [Environments](#environments). |
 | Design decisions | Architecture Decision Records for the modeling choices, in [dbt/docs/decisions/](dbt/docs/decisions). |
 
 **Skills demonstrated**
@@ -49,13 +53,13 @@ In `dev`, dbt writes to personal schemas instead (`DBT_JEFF_STAGING`, `DBT_JEFF_
 |---|---|
 | Snowflake | Dedicated role, warehouse, database and schemas; service user with key-pair auth; `write_pandas` loading ([scripts/](scripts)) |
 | dbt | Sources, layered models, materialization by layer, Jinja macros, custom generic tests, YAML documentation, a docs landing page, the `dbt_project_evaluator` package ([dbt/](dbt)) |
-| Multi-environment configuration | Separate `dev` and `prod` targets with a target-aware `generate_schema_name` macro ([generate_schema_name.sql](dbt/macros/generate_schema_name.sql)) |
+| Multi-environment configuration | Separate `dev`, `ci`, and `prod` targets with a target-aware `generate_schema_name` macro, and a separate Snowflake role for each environment ([generate_schema_name.sql](dbt/macros/generate_schema_name.sql)) |
 | SQL | CTE-based models, `CASE` decoding, NULL-safe arithmetic, derived metrics ([int_nutrition_combined.sql](dbt/models/intermediate/int_nutrition_combined.sql), [fct_nutrition.sql](dbt/models/marts/fct_nutrition.sql)) |
 | Dimensional modeling | Staging-to-mart layering, a dimension keyed on the NHANES respondent ID, and a fact table at a documented grain ([dim_respondent.sql](dbt/models/marts/dim_respondent.sql), [fct_nutrition.sql](dbt/models/marts/fct_nutrition.sql)) |
 | Data quality | Tests at both the source and model layers, plus range validation for nutrient values |
 | Design documentation | ADRs that record modeling choices and their tradeoffs ([dbt/docs/decisions/](dbt/docs/decisions)) |
 | Python | Download, parse and load scripts with environment-based configuration, covered by pytest unit tests and linted with `ruff` ([scripts/](scripts), [tests/](tests)) |
-| CI | GitHub Actions workflow with lint, unit tests, and a full `dbt build` per pull request, isolated Snowflake schemas with automatic cleanup, a required status check, and PR result comments ([dbt-ci.yml](.github/workflows/dbt-ci.yml)) |
+| CI/CD | GitHub Actions workflows: on pull requests, lint, unit tests, and a full `dbt build` in isolated Snowflake schemas with automatic cleanup and a required status check; on merge, a gated prod deploy under a separate deploy role, with docs published to GitHub Pages ([dbt-ci.yml](.github/workflows/dbt-ci.yml), [dbt-cd.yml](.github/workflows/dbt-cd.yml)) |
 | Git | Small, descriptive commits that follow the build order of the project |
 
 **Roadmap**
@@ -67,7 +71,7 @@ In `dev`, dbt writes to personal schemas instead (`DBT_JEFF_STAGING`, `DBT_JEFF_
 - [x] Documentation (dbt docs overview and column descriptions)
 - [x] Architecture Decision Records
 - [x] CI with GitHub Actions (lint, unit tests, and `dbt build` on pull requests)
-- [ ] CD with GitHub Actions (production build and docs deploy on merge to `main`)
+- [x] CD with GitHub Actions (production build and docs deploy on merge to `main`)
 - [ ] Orchestration with Airflow
 - [ ] Health outcome data (body measures, blood pressure, labs, depression screener, mortality linkage)
 - [ ] Physical activity and sleep data
@@ -77,7 +81,7 @@ In `dev`, dbt writes to personal schemas instead (`DBT_JEFF_STAGING`, `DBT_JEFF_
 
 - **The data is real, and so are the problems.** NHANES uses coded values, top-coded ages and incomes, missing responses, and nutrient data split across separate food and supplement files. This pipeline handles each of those cases instead of working from a clean toy dataset.
 - **Quality is checked, not assumed.** Tests run at the source and model layers, and the custom `value_between` test catches out-of-range values. Models are documented in YAML, so the data dictionary lives next to the code, and design decisions are written down as ADRs.
-- **The design follows the data warehouse practices that dbt teams use.** It has a clear raw → staging → intermediate → marts separation, views for staging and intermediate models, tables for the marts, separate dev and prod environments, reusable macros, and no secrets in the repo (key-pair auth and a gitignored `.env`).
+- **The design follows the data warehouse practices that dbt teams use.** It has a clear raw → staging → intermediate → marts separation, views for staging and intermediate models, tables for the marts, separate dev, CI, and prod environments (each with its own role), reusable macros, and no secrets in the repo (key-pair auth and a gitignored `.env`).
 - **The domain is health analytics.** Linking demographics to nutrition intake is the kind of cross-file join that population-health, life-sciences, and healthtech analytics teams do routinely.
 
 ## 3. Design decisions and limitations
@@ -106,7 +110,7 @@ Decisions are recorded as Architecture Decision Records (ADRs) and are not part 
 
 ### Prerequisites
 
-- Python 3.10+ (developed on 3.14)
+- Python 3.14
 - A Snowflake account. A [free trial](https://signup.snowflake.com/) is enough.
 - `openssl` for generating a key pair
 
@@ -136,7 +140,7 @@ CREATE USER DBT_USER DEFAULT_ROLE = DBT_ROLE DEFAULT_WAREHOUSE = DBT_WH;
 GRANT ROLE DBT_ROLE TO USER DBT_USER;
 ```
 
-Only `RAW` is created by hand. dbt creates the `STAGING`, `INTERMEDIATE`, and `MARTS` schemas (or their `DBT_JEFF_` equivalents in dev) on first run.
+Only `RAW` is created by hand. dbt creates the dev schemas (`DBT_JEFF_*`) on first run, and the CD workflow creates the prod ones.
 
 **3. Create a key pair for `DBT_USER`**
 
@@ -176,25 +180,15 @@ health_pillars_pipeline:
       database: HEALTH_PILLARS
       schema: DBT_JEFF
       threads: 4
-    prod:
-      type: snowflake
-      account: <your_org>-<your_account>
-      user: DBT_USER
-      private_key_path: /absolute/path/to/dbt/dbt_user_key.p8
-      role: DBT_ROLE
-      warehouse: DBT_WH
-      database: HEALTH_PILLARS
-      schema: PROD
-      threads: 4
 ```
 
-The `schema` value is only a prefix in dev. Every model sets its own schema, so prod ignores it. dbt does not build into `RAW`.
+The `schema` value is only a prefix in dev, because every model sets its own schema. dbt does not build into `RAW`. There is deliberately no `prod` target here, since prod is built only by the CD workflow.
 
 **6. Install packages and verify the connection**
 
 ```bash
 cd dbt
-dbt deps    # installs dbt_project_evaluator
+dbt deps    # installs dbt packages
 dbt debug
 ```
 
@@ -221,7 +215,6 @@ Each script replaces its raw table on every run, so re-running is safe. Tables l
 ```bash
 cd dbt
 dbt build                          # dev: models and tests in dependency order
-dbt build --target prod            # prod: same build into STAGING, INTERMEDIATE, MARTS
 ```
 
 Useful variations:
@@ -235,18 +228,19 @@ dbt test --select source:raw         # test the raw source tables only
 
 ### Environments
 
-| Target | Schemas | Use |
-|---|---|---|
-| `dev` (default) | `DBT_JEFF_STAGING`, `DBT_JEFF_INTERMEDIATE`, `DBT_JEFF_MARTS` | Day-to-day development |
-| `prod` | `STAGING`, `INTERMEDIATE`, `MARTS` | Production runs, selected with `--target prod` |
+| Target | Schemas | Built by | Role |
+|---|---|---|---|
+| `dev` (default) | `DBT_JEFF_STAGING`, `DBT_JEFF_INTERMEDIATE`, `DBT_JEFF_MARTS` | You, locally | `DBT_ROLE` |
+| `ci` | `CI_PR_<number>` plus `_STAGING`, `_INTERMEDIATE`, `_MARTS` suffixes, dropped after each run | The CI workflow, on pull requests | `DBT_CI_ROLE` |
+| `prod` | `STAGING`, `INTERMEDIATE`, `MARTS` | The CD workflow, on merge to `main` | `DBT_CD_ROLE` |
 
-The default target is `dev`, so a bare `dbt build` never writes to prod. The `generate_schema_name` macro switches on `target.name` to pick the schema names. `RAW` holds only the ingested source tables and is not a dbt build target.
+The default target is `dev`, so a bare `dbt build` never writes to prod. Prod is built only by the CD workflow. The prod schemas are owned by `DBT_CD_ROLE`, so a dev role cannot replace their tables even if you point it at the `prod` target. The `generate_schema_name` macro switches on `target.name` to pick the schema names. `RAW` holds only the ingested source tables and is not a dbt build target.
 
-This is schema-level separation inside one database, with one role and one warehouse. A larger team would separate databases and roles per environment.
+This is separation by role and schema inside one database and one warehouse. A larger team would also separate databases, and often warehouses, per environment.
 
 ### Step 3: Explore the results
 
-The queries below read from prod. In dev, use the `DBT_JEFF_MARTS` schema instead.
+The queries below read from prod, so run them with a role that can read `MARTS` (for example `ACCOUNTADMIN` in a Snowsight worksheet). To query your own dev build instead, use the `DBT_JEFF_MARTS` schema.
 
 ```sql
 SELECT age_group, sex, COUNT(*) AS respondents
@@ -266,17 +260,19 @@ Column names and descriptions are in [fct_nutrition.yml](dbt/models/marts/fct_nu
 
 ### Documentation
 
-To generate and view the docs site and lineage graph locally (build prod first so its schemas exist):
+The CD workflow publishes the docs site to GitHub Pages after every merge to `main`: https://jeffcavanagh.github.io/health-pillars-pipeline/
+
+To generate and view the docs locally (build dev first so its schemas exist):
 
 ```bash
 cd dbt
-dbt docs generate --target prod
+dbt docs generate
 dbt docs serve
 ```
 
-The overview page ([overview.md](dbt/models/overview.md)) is the landing page. The docs are not published anywhere, and the ADRs are not rendered by dbt docs.
+The overview page ([overview.md](dbt/models/overview.md)) is the landing page. The ADRs are not rendered by dbt docs.
 
-### Testing and CI
+### Testing, CI, and CD
 
 To run the same checks as CI, use these commands from the project root with the virtual environment active:
 
@@ -300,7 +296,40 @@ On every pull request to `main`, `.github/workflows/dbt-ci.yml` runs these steps
 
 CI connects to Snowflake as its own user and role (`DBT_CI_USER` and `DBT_CI_ROLE`) with key-pair authentication. The credentials are GitHub Actions secrets, and the CI dbt profile ([profiles.yml](dbt/ci_profiles/profiles.yml)) reads them from environment variables, so nothing sensitive is in the repo. Branch protection requires the `ci` check to pass before anything merges into `main`.
 
-Current limits: CI does not run the `dbt_project_evaluator` checks, and deployment to prod is not automated yet (see the roadmap).
+On every merge to `main`, `.github/workflows/dbt-cd.yml` deploys:
+
+1. Build and test prod with `dbt build --target prod` as `DBT_CD_ROLE`.
+2. Save the prod `manifest.json` as a build artifact.
+3. Generate the dbt docs and publish them to GitHub Pages.
+
+The job runs in the `production` GitHub environment, which releases the deploy credentials only to runs from `main`. Deploys run one at a time and are never cancelled partway through.
+
+Current limits: the `dbt_project_evaluator` checks run only in dev, because the package is disabled for the CI and prod targets in `dbt_project.yml`.
+
+### CI/CD setup
+
+To run the workflows in your own fork, create two more Snowflake identities, each with its own key pair (the same steps as `DBT_USER` in Setup): `DBT_CI_ROLE` with `DBT_CI_USER` for pull request builds, and `DBT_CD_ROLE` with `DBT_CD_USER` for deploys.
+
+Both roles get the same privileges: compute, the ability to create schemas, and read access to `RAW`. What differs is what they end up owning. The CI role owns the temporary `CI_PR_*` schemas it creates and drops, and the CD role owns the prod schemas. The SQL is shown for the deploy role, so run it again with the CI names for the CI role:
+
+```sql
+CREATE ROLE DBT_CD_ROLE;
+CREATE USER DBT_CD_USER DEFAULT_ROLE = DBT_CD_ROLE DEFAULT_WAREHOUSE = DBT_WH RSA_PUBLIC_KEY = '<public key contents>';
+GRANT ROLE DBT_CD_ROLE TO USER DBT_CD_USER;
+
+GRANT USAGE ON WAREHOUSE DBT_WH TO ROLE DBT_CD_ROLE;
+GRANT USAGE, CREATE SCHEMA ON DATABASE HEALTH_PILLARS TO ROLE DBT_CD_ROLE;
+GRANT USAGE ON SCHEMA HEALTH_PILLARS.RAW TO ROLE DBT_CD_ROLE;
+GRANT SELECT ON ALL TABLES IN SCHEMA HEALTH_PILLARS.RAW TO ROLE DBT_CD_ROLE;
+GRANT SELECT ON FUTURE TABLES IN SCHEMA HEALTH_PILLARS.RAW TO ROLE DBT_CD_ROLE;
+```
+
+Then configure GitHub:
+
+- Repository secrets: `SNOWFLAKE_ACCOUNT`, `SNOWFLAKE_CI_USER`, and `SNOWFLAKE_CI_PRIVATE_KEY`.
+- A `production` environment restricted to the `main` branch, with the secrets `SNOWFLAKE_CD_USER` and `SNOWFLAKE_CD_PRIVATE_KEY`.
+- GitHub Pages with the source set to GitHub Actions.
+- A branch protection rule on `main` that requires the `ci` check.
 
 ### Project layout
 
@@ -314,10 +343,11 @@ dbt/
   models/marts/           dim_respondent, fct_nutrition (tables)
   macros/                 sum_or_null, avg_or_null, value_between (test), generate_schema_name, drop_ci_schemas
   ci_profiles/            dbt profile used by CI (no credentials, reads environment variables)
+  cd_profiles/            dbt profile used by the CD workflow (no credentials, reads environment variables)
   docs/decisions/         Architecture Decision Records (ADRs)
   dependencies.yml        Packages (dbt_project_evaluator)
 airflow/                  Placeholder for orchestration (planned)
-.github/workflows/        dbt-ci.yml: lint, test, and build on pull requests
+.github/workflows/        dbt-ci.yml (checks on pull requests), dbt-cd.yml (prod deploy and docs on merge)
 requirements.txt          Version ranges for dbt, ingestion, testing, and linting
 ```
 
