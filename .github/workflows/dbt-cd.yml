@@ -1,0 +1,64 @@
+name: dbt CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dbt-cd
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_USER: ${{ secrets.SNOWFLAKE_CD_USER }}
+      SNOWFLAKE_PRIVATE_KEY_PATH: /tmp/cd_key.p8
+      DBT_PROFILES_DIR: ${{ github.workspace }}/dbt/cd_profiles
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Write Snowflake key
+        env:
+          CD_KEY: ${{ secrets.SNOWFLAKE_CD_PRIVATE_KEY }}
+        run: |
+          printf '%s\n' "$CD_KEY" > /tmp/cd_key.p8
+          chmod 600 /tmp/cd_key.p8
+
+      - name: Install dbt packages
+        run: dbt deps --project-dir dbt
+
+      - name: Check Snowflake connection
+        run: dbt debug --project-dir dbt
+
+      - name: dbt build (prod)
+        id: dbt_build
+        run: dbt build --project-dir dbt --target prod --exclude package:dbt_project_evaluator
+
+      - name: dbt summary
+        if: always() && steps.dbt_build.outcome != 'skipped'
+        run: python scripts/dbt_summary.py >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save prod manifest
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: prod-manifest
+          path: dbt/target/manifest.json
+          if-no-files-found: error
