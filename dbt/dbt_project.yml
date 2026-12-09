@@ -43,3 +43,13 @@ models:
     marts:
       +materialized: table
       +schema: marts
+  dbt_project_evaluator:
+    +enabled: "{{ target.name == 'dev' }}"
+
+seeds:
+  dbt_project_evaluator:
+    +enabled: "{{ target.name == 'dev' }}"
+
+data_tests:
+  dbt_project_evaluator:
+    +enabled: "{{ target.name == 'dev' }}"
